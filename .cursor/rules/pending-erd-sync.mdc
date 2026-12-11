@@ -9,6 +9,13 @@ When the user later asks to update the ERD / [`04_DATABASE_SCHEMA_FOR_CURSOR.md`
 
 ## Known drift to merge (accumulated)
 
+### Applied migration — reconciliation optional Partner report
+- Migration: `prisma/migrations/20261211120000_reconciliation_optional_partner_report`
+- Table `reconciliations`: `partner_report_id` BIGINT NULL (OpCo-only runs)
+- Drop unique `uq_reconciliations` (`opco_id`, `partner_id`, `year`, `month`, `opco_report_id`, `partner_report_id`)
+- Add unique `uq_reconciliations_lane_period` (`opco_id`, `partner_id`, `year`, `month`)
+- Add index `idx_reconciliations_opco_id` (supports `opco_id` FK after unique drop)
+
 ### Applied migration — notification schedules JSON
 - Migration: `prisma/migrations/20260720120000_app_settings_notification_schedules_json`
 - Table `app_settings`: add column `notification_schedules_json` TEXT NULL

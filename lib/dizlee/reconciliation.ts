@@ -111,7 +111,7 @@ export type ReconciliationDetail = {
   opcoName: string;
   partnerName: string;
   opcoReportId: string;
-  partnerReportId: string;
+  partnerReportId: string | null;
   opcoReportFilename: string | null;
   partnerReportFilename: string | null;
   status: string;
@@ -190,20 +190,22 @@ async function findLatestLaneReports(params: {
   return { opcoReport, partnerReport };
 }
 
-/** Pure flags for Confirm / Alert / Re-run on an in-progress reconciliation. */
+/** Pure flags for Confirm / Alert / Re-run on a reconciliation. */
 export function computeActionFlags(params: {
   statusCode: string;
   unmatchedCount: number;
   alertedAt: Date | null;
   reconciliationOpcoReportId: bigint;
-  reconciliationPartnerReportId: bigint;
+  reconciliationPartnerReportId: bigint | null;
   latestOpcoReportId: bigint | null;
   latestPartnerReportId: bigint | null;
   latestOpcoReportUpdatedAt?: Date | null;
   latestPartnerReportUpdatedAt?: Date | null;
 }): { canConfirm: boolean; canAlert: boolean; canRerun: boolean } {
   const inProgress = params.statusCode === "IN_PROGRESS";
+  const completed = params.statusCode === "COMPLETED";
   const hasMismatch = params.unmatchedCount > 0;
+  const wasOpCoOnly = params.reconciliationPartnerReportId == null;
   // Reuploads replace the file on the same report row — ID alone is not enough.
   const reportUpdatedAfterAlert = (updatedAt: Date | null | undefined) =>
     params.alertedAt != null &&
@@ -218,10 +220,18 @@ export function computeActionFlags(params: {
     reportUpdatedAfterAlert(params.latestOpcoReportUpdatedAt) ||
     reportUpdatedAfterAlert(params.latestPartnerReportUpdatedAt);
 
+  // OpCo-only: Partner (or newer OpCo) arriving enables Re-run without prior alert.
+  // Both-sides mismatch path still requires alert then newer report.
+  const canRerun =
+    hasNewerReport &&
+    ((inProgress && (params.alertedAt != null || wasOpCoOnly)) ||
+      (completed && wasOpCoOnly));
+
   return {
     canConfirm: inProgress,
-    canAlert: inProgress && hasMismatch,
-    canRerun: inProgress && params.alertedAt != null && hasNewerReport,
+    // OpCo-only rows are all MISSING_IN_PARTNER by design — use lane Remind, not Alert.
+    canAlert: inProgress && hasMismatch && !wasOpCoOnly,
+    canRerun,
   };
 }
 
@@ -335,9 +345,7 @@ function laneState(params: {
   if (!params.hasOpcoReport) {
     return "NO_OPCO_REPORT";
   }
-  if (!params.hasPartnerReport) {
-    return "NO_PARTNER_REPORT";
-  }
+  // OpCo-only runs must still show IN_PROGRESS / RECONCILED (not masked as waiting).
   if (params.reconciliationStatusCode === "COMPLETED") {
     return "RECONCILED";
   }
@@ -346,6 +354,9 @@ function laneState(params: {
     params.reconciliationStatusCode === "PENDING"
   ) {
     return "IN_PROGRESS";
+  }
+  if (!params.hasPartnerReport) {
+    return "NO_PARTNER_REPORT";
   }
   return "READY";
 }
@@ -495,7 +506,7 @@ export async function listCompareLanes(
       state,
       outcome: outcomeLabel(reconciliation?.status.code ?? null),
       reconciliationId: reconciliation ? String(reconciliation.id) : null,
-      canRun: state === "READY",
+      canRun: state === "READY" || state === "NO_PARTNER_REPORT",
       lastOpcoReminderAt: notificationSummary?.lastOpcoReminderAt ?? null,
       lastPartnerReminderAt: notificationSummary?.lastPartnerReminderAt ?? null,
       lastOpcoIntimationAt: notificationSummary?.lastOpcoIntimationAt ?? null,
@@ -583,13 +594,10 @@ export async function runReconciliation(params: {
   if (!opcoReport) {
     throw new ReconciliationError("OpCo report not found for this selection.", 404);
   }
-  if (!partnerReport) {
-    throw new ReconciliationError(
-      "Partner report not found for this selection.",
-      404,
-    );
-  }
-  if (opcoReport.opcoId !== partnerReport.opcoId) {
+  if (
+    partnerReport &&
+    opcoReport.opcoId !== partnerReport.opcoId
+  ) {
     throw new ReconciliationError(
       "Partner and OpCo reports must be for the same OpCo.",
       400,
@@ -607,7 +615,15 @@ export async function runReconciliation(params: {
     include: { status: true },
   });
 
-  if (existingActive?.status.code === "COMPLETED") {
+  const completedOpCoOnlyMayRerun =
+    existingActive?.status.code === "COMPLETED" &&
+    existingActive.partnerReportId == null &&
+    partnerReport != null;
+
+  if (
+    existingActive?.status.code === "COMPLETED" &&
+    !completedOpCoOnlyMayRerun
+  ) {
     throw new ReconciliationError(
       "Lane is already reconciled and cannot be re-run.",
       409,
@@ -657,33 +673,40 @@ export async function runReconciliation(params: {
     );
   }
 
+  const opcoCompareLines = opcoReport.lineItems.map((line) => {
+    const local = toCompareLine(line);
+    const converted = applyReportFxToAmount(local.amount, fx.rateToUsd);
+    return {
+      ...local,
+      amount: converted.amountUsd === null ? null : Number(converted.amountUsd),
+      usageUsd: null,
+      usageAmount: null,
+    };
+  });
+  const partnerCompareLines = partnerReport
+    ? partnerReport.lineItems.map((line) => {
+        const local = toCompareLine(line);
+        // Prefer usageUsd (per-row FX at upload); fall back to amount for older USD-assumed uploads.
+        const usd =
+          local.usageUsd !== null && local.usageUsd !== undefined
+            ? local.usageUsd
+            : local.amount;
+        return {
+          ...local,
+          amount: usd,
+          usageUsd: null,
+          usageAmount: null,
+        };
+      })
+    : [];
+
   const compared = compareReportLines(
-    opcoReport.lineItems.map((line) => {
-      const local = toCompareLine(line);
-      const converted = applyReportFxToAmount(local.amount, fx.rateToUsd);
-      return {
-        ...local,
-        amount: converted.amountUsd === null ? null : Number(converted.amountUsd),
-        usageUsd: null,
-        usageAmount: null,
-      };
-    }),
-    partnerReport.lineItems.map((line) => {
-      const local = toCompareLine(line);
-      // Prefer usageUsd (per-row FX at upload); fall back to amount for older USD-assumed uploads.
-      const usd =
-        local.usageUsd !== null && local.usageUsd !== undefined
-          ? local.usageUsd
-          : local.amount;
-      return {
-        ...local,
-        amount: usd,
-        usageUsd: null,
-        usageAmount: null,
-      };
-    }),
+    opcoCompareLines,
+    partnerCompareLines,
     tolerancePercent,
   );
+  const partnerReportId = partnerReport?.id ?? null;
+  const opcoOnly = partnerReportId == null;
 
   const matchedCount = compared.filter((row) => row.matchStatus === "MATCHED").length;
   const unmatchedCount = compared.length - matchedCount;
@@ -720,7 +743,7 @@ export async function runReconciliation(params: {
       where: { id: existing.id },
       data: {
         opcoReportId: opcoReport.id,
-        partnerReportId: partnerReport.id,
+        partnerReportId,
         statusId: inProgressStatusId,
         totalVariance,
         matchedCount,
@@ -745,7 +768,7 @@ export async function runReconciliation(params: {
         month: params.month,
         year: params.year,
         opcoReportId: opcoReport.id,
-        partnerReportId: partnerReport.id,
+        partnerReportId,
         statusId: inProgressStatusId,
         totalVariance,
         matchedCount,
@@ -777,21 +800,23 @@ export async function runReconciliation(params: {
     })),
   });
 
+  const auditMessage = opcoOnly
+    ? unmatchedCount === 0
+      ? "Reconciliation saved (OpCo-only; Partner report not present)."
+      : "Reconciliation saved (OpCo-only; mismatches / missing Partner lines)."
+    : unmatchedCount === 0
+      ? "Reconciliation saved (fully matched)."
+      : "Reconciliation saved (mismatches found).";
+
   await writeAuditLog({
     actorUserId: runByUserId,
     reconciliationId,
-    message:
-      unmatchedCount === 0
-        ? "Reconciliation saved (fully matched)."
-        : "Reconciliation saved (mismatches found).",
+    message: auditMessage,
   });
 
   return {
     id: reconciliationId,
-    message:
-      unmatchedCount === 0
-        ? "Reconciliation saved (fully matched)."
-        : "Reconciliation saved (mismatches found).",
+    message: auditMessage,
   };
 }
 
@@ -931,9 +956,10 @@ export async function getReconciliationDetail(
     opcoName: reconciliation.opco.name,
     partnerName: reconciliation.partner.name,
     opcoReportId: reconciliation.opcoReportId.toString(),
-    partnerReportId: reconciliation.partnerReportId.toString(),
+    partnerReportId: reconciliation.partnerReportId?.toString() ?? null,
     opcoReportFilename: reconciliation.opcoReport.file?.filename ?? null,
-    partnerReportFilename: reconciliation.partnerReport.file?.filename ?? null,
+    partnerReportFilename:
+      reconciliation.partnerReport?.file?.filename ?? null,
     status: reconciliation.status.code.replaceAll("_", " "),
     statusCode: reconciliation.status.code,
     matchedCount: reconciliation.matchedCount ?? 0,

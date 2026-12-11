@@ -839,7 +839,8 @@ model Reconciliation {
   month             Int
   year              Int
   opcoReportId      BigInt   @map("opco_report_id")
-  partnerReportId   BigInt   @map("partner_report_id")
+  /// Null when Dizlee reconciled OpCo-only (Partner report not yet uploaded).
+  partnerReportId   BigInt?  @map("partner_report_id")
   statusId          Int      @map("status_id")
   totalVariance     Decimal? @map("total_variance") @db.Decimal(18, 4)
   matchedCount      Int?     @map("matched_count")
@@ -860,14 +861,15 @@ model Reconciliation {
   opco          Opco                 @relation(fields: [opcoId], references: [id])
   partner       Partner              @relation(fields: [partnerId], references: [id])
   opcoReport    Report               @relation("OpcoReport", fields: [opcoReportId], references: [id])
-  partnerReport Report               @relation("PartnerReport", fields: [partnerReportId], references: [id])
+  partnerReport Report?              @relation("PartnerReport", fields: [partnerReportId], references: [id])
   status        Lookup               @relation("ReconciliationStatus", fields: [statusId], references: [id])
   runBy         User                 @relation("ReconciliationRunner", fields: [runByUserId], references: [id])
   alertedBy     User?                @relation("ReconciliationAlerter", fields: [alertedByUserId], references: [id])
   items         ReconciliationItem[]
   partnerRevenueShareReports PartnerRevenueShareReport[]
 
-  @@unique([opcoId, partnerId, year, month, opcoReportId, partnerReportId], map: "uq_reconciliations")
+  /// One reconciliation row per OpCo–Partner–period (revive soft-deleted on re-run).
+  @@unique([opcoId, partnerId, year, month], map: "uq_reconciliations_lane_period")
   @@map("reconciliations")
 }
 

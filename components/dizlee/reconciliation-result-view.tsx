@@ -524,11 +524,31 @@ export function ReconciliationResultView({
               href={reportRawFilePreviewUrl("dizlee", detail.opcoReportId)}
             />{" "}
             · Partner file:{" "}
-            <ReportFilenameLink
-              filename={detail.partnerReportFilename}
-              href={reportRawFilePreviewUrl("dizlee", detail.partnerReportId)}
-            />
+            {detail.partnerReportId ? (
+              <ReportFilenameLink
+                filename={detail.partnerReportFilename}
+                href={reportRawFilePreviewUrl(
+                  "dizlee",
+                  detail.partnerReportId,
+                )}
+              />
+            ) : (
+              <span>—</span>
+            )}
           </p>
+          {!detail.partnerReportId ? (
+            <p className="mt-1 text-xs text-foreground-muted">
+              OpCo-only reconciliation — OpCo amounts are final until Partner
+              uploads and you re-run.
+            </p>
+          ) : null}
+          {detail.canRerun ? (
+            <p className="mt-1 text-xs text-foreground-muted">
+              {detail.partnerReportId == null
+                ? "Partner report available — re-run to update. Current OpCo-only results stay until you re-run."
+                : "A newer report is available — re-run to refresh. Stored results stay until you re-run."}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -586,7 +606,9 @@ export function ReconciliationResultView({
             disabled={!detail.canRerun || confirming || rerunning || alerting}
             title={
               detail.canRerun
-                ? undefined
+                ? detail.partnerReportId == null
+                  ? "Partner report available — re-run to update"
+                  : undefined
                 : detail.alertedAt
                   ? "Wait for OpCo or Partner to resubmit a newer report"
                   : "Alert first, then wait for OpCo or Partner to resubmit"
@@ -612,6 +634,16 @@ export function ReconciliationResultView({
 
       {detail.statusCode === "COMPLETED" ? (
         <div className="flex flex-wrap items-center justify-end gap-2">
+          {detail.canRerun ? (
+            <Button
+              variant="secondary"
+              disabled={confirming || rerunning || alerting}
+              title="Partner report available — re-run to replace OpCo-only results"
+              onClick={() => void rerunReconciliation()}
+            >
+              {rerunning ? "Re-running…" : "Re-run with Partner"}
+            </Button>
+          ) : null}
           <Button
             variant="primary"
             disabled={
