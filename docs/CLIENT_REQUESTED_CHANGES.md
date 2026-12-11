@@ -67,3 +67,7 @@ Format for each item: **Before** → **After** (what we changed).
 ### 16. Partner RS report itself
 - **Before:** Partners had no dedicated Partner RS PDF from Dizlee for the period.
 - **After:** PDF lists services, gross (LC), Partner RS%, RS amount, totals, FX, retention, net to Partner (USD).
+
+### 17. OpCo-only reconciliation (Partner report optional)
+- **Before:** Run reconciliation required both OpCo and Partner reports; lanes waiting on Partner could only Remind.
+- **After:** With OpCo present and Partner missing, Dizlee can **Reconcile with OpCo** (OpCo amounts final / `MISSING_IN_PARTNER`) or **Remind Partner**. If Partner uploads later, stored OpCo-only results stay until an explicit **Re-run**. When both reports exist, confirmed amount remains the **lesser** of the two.

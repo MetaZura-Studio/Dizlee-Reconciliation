@@ -81,4 +81,52 @@ describe("computeActionFlags", () => {
       }).canRerun,
     ).toBe(false);
   });
+
+  it("enables Re-run for OpCo-only when Partner arrives without prior alert", () => {
+    expect(
+      computeActionFlags({
+        ...base,
+        alertedAt: null,
+        reconciliationPartnerReportId: null,
+        latestPartnerReportId: BigInt(20),
+        unmatchedCount: 2,
+      }).canRerun,
+    ).toBe(true);
+  });
+
+  it("keeps Alert off for OpCo-only runs even when all lines are unmatched", () => {
+    expect(
+      computeActionFlags({
+        ...base,
+        alertedAt: null,
+        reconciliationPartnerReportId: null,
+        latestPartnerReportId: null,
+        unmatchedCount: 5,
+      }).canAlert,
+    ).toBe(false);
+  });
+
+  it("enables Re-run on COMPLETED OpCo-only when Partner report appears", () => {
+    expect(
+      computeActionFlags({
+        ...base,
+        statusCode: "COMPLETED",
+        unmatchedCount: 0,
+        alertedAt: null,
+        reconciliationPartnerReportId: null,
+        latestPartnerReportId: BigInt(20),
+      }).canRerun,
+    ).toBe(true);
+  });
+
+  it("keeps Re-run off for COMPLETED both-sides without newer report", () => {
+    expect(
+      computeActionFlags({
+        ...base,
+        statusCode: "COMPLETED",
+        unmatchedCount: 0,
+        alertedAt: null,
+      }).canRerun,
+    ).toBe(false);
+  });
 });

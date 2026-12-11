@@ -825,8 +825,15 @@ export function ReconciliationView({
                                       disabled={busy}
                                       onClick={() => void runReconciliation(lane)}
                                       className="h-8 px-3 text-xs"
+                                      title={
+                                        lane.state === "NO_PARTNER_REPORT"
+                                          ? "Use OpCo amounts as final until Partner uploads; you can re-run later"
+                                          : undefined
+                                      }
                                     >
-                                      Run reconciliation
+                                      {lane.state === "NO_PARTNER_REPORT"
+                                        ? "Reconcile with OpCo"
+                                        : "Run reconciliation"}
                                     </Button>
                                   ) : null}
                                   {needsReportReminder(lane.state) ? (
