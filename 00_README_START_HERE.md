@@ -2,6 +2,7 @@
 
 | File | Who uses it | When |
 |---|---|---|
+| `docs/PROJECT_LIVING_STATUS.md` | Everyone / Cursor | **Living** — app structure, Contabo deploy, domain, CI/CD, handover; **update on every ops/architecture change** |
 | `01_HUSSNAIN_BOOTSTRAP_PROMPT.md` | Hussnain | **Done** — Phase 1 scaffold (historical reference) |
 | `05_HUSSNAIN_PHASE2_PROMPT.md` | Hussnain | **Now** — Auth + Admin development |
 | `02_SHAHRUKH_HANDOFF_PROMPT.md` | Shahrukh | OpCo portal |

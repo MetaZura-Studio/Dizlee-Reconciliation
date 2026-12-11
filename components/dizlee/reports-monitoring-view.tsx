@@ -73,20 +73,22 @@ function reportMonitoringStatusTone(
 }
 
 function monitoringLaneReadyToReconcile(lane: ReportMonitoringLane): boolean {
-  return (
-    lane.opcoReport.status === "Submitted" &&
-    lane.partnerReport.status === "Submitted"
-  );
+  // OpCo report is enough — Partner optional (OpCo-only reconcile).
+  return lane.opcoReport.status === "Submitted";
 }
 
 function reconciliationHref(lane: ReportMonitoringLane): string {
+  const status =
+    lane.partnerReport.status === "Submitted"
+      ? "READY"
+      : "NO_PARTNER_REPORT";
   const params = new URLSearchParams({
     month: String(lane.period.month),
     year: String(lane.period.year),
     searchBy: "opco",
     entityId: lane.opcoId,
     search: lane.partnerName,
-    status: "READY",
+    status,
   });
   return `/dizlee/reconciliation?${params.toString()}`;
 }

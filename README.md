@@ -54,7 +54,7 @@ npm run dev:admin
 
 ### Ops / deployment (UAT, client, branches)
 
-For GitHub branch flow (`develop` → `UAT` → `main`), Contabo/PM2 update commands, databases, data-clear scripts, and production logging: see **[docs/PROJECT_OPS_HANDBOOK.md](docs/PROJECT_OPS_HANDBOOK.md)**. New Cursor chats can be pointed at that file first.
+Living status (structure, Contabo dual deploy, domain, CI/CD plans, handover checklist): **[docs/PROJECT_LIVING_STATUS.md](docs/PROJECT_LIVING_STATUS.md)**. Update that file whenever ops or architecture changes. New Cursor chats can be pointed at it first.
 
 ### Scripts
 
